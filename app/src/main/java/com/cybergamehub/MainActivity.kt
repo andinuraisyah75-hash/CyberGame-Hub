@@ -194,8 +194,9 @@ class MainActivity : Activity() {
         page = "GAMEPAD"; content.removeAllViews()
         section("CONTROLLER CENTER", "Connect a Bluetooth controller or USB OTG gamepad.")
         actionTile("◉", "CONNECTION STATUS", "Android input device detection") {}
-        val deviceNames = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
-            .filter { it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK) }
+        val deviceNames = InputDevice.getDeviceIds().map { deviceId -> InputDevice.getDevice(deviceId) }
+            .filterNotNull()
+            .filter { device -> device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK) }
             .joinToString("\n") { "• ${it.name}  |  ID ${it.id}" }
         actionTile("⌘", "CONNECTED DEVICES", if (deviceNames.isBlank()) "No controller detected yet." else deviceNames) {}
         actionTile("✥", "BUTTON TEST", "A / B / X / Y • L1 / R1 • D-pad • Start / Select") {}
