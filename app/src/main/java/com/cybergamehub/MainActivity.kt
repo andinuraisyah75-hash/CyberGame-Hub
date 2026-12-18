@@ -107,9 +107,11 @@ class MainActivity : Activity() {
         page = "GAMEPAD"; content.removeAllViews()
         title("Controller diagnostics")
         card("INPUT DEVICE", "Hubungkan gamepad Bluetooth atau USB OTG. Android akan mengirim input ke aplikasi.", {})
-        val deviceNames = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
-            .filter { it.sources and (InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK) != 0 }
-            .joinToString("\n") { "• ${it.name}  |  ID ${it.id}" }
+        val deviceNames = InputDevice.getDeviceIds()
+            .map { deviceId -> InputDevice.getDevice(deviceId) }
+            .filterNotNull()
+            .filter { device -> device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK) }
+            .joinToString("\n") { device -> "• ${device.name}  |  ID ${device.id}" }
         card("CONNECTED CONTROLLERS", if (deviceNames.isBlank()) "Belum terdeteksi. Tekan tombol gamepad setelah menghubungkan." else deviceNames, {})
         card("BUTTON MAP", "A / B / X / Y  •  L1 / R1  •  L2 / R2\nSTART / SELECT / HOME  •  L3 / R3\nD-PAD: UP / DOWN / LEFT / RIGHT", {})
         card("LIVE INPUT", "Tekan tombol atau gerakkan analog. Nilai yang diterima Android akan tampil di bawah.", {})
