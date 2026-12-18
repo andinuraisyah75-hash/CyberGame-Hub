@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Cybergame Hub
+    name: Build Cybergame Hub APK
     runs-on: ubuntu-latest
 
     steps:
@@ -25,42 +25,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
-      - name: Install Android SDK 36
+      - name: Install Android SDK packages
         shell: bash
         run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          fi
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
+
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
 
-      - name: Build APK and save log
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
         id: build
         continue-on-error: true
         shell: bash
         run: |
-          set -o pipefail
-          gradle assembleDebug --info --stacktrace 2>&1 | tee build-log.txt
+          gradle assembleDebug --stacktrace --info 2>&1 | tee build-log.txt
 
-      - name: Upload build error log
+      - name: Upload build log
         if: steps.build.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: Cybergame-Hub-build-log
           path: build-log.txt
-          if-no-files-found: warn
 
       - name: Upload APK
         if: steps.build.outcome == 'success'
@@ -69,8 +75,7 @@ jobs:
           name: Cybergame-Hub-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
 
-      - name: Fail if build failed
+      - name: Report build failure
         if: steps.build.outcome == 'failure'
         run: exit 1
