@@ -262,8 +262,15 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(8), dp(8))
         }
         right.addView(txt("CONNECTED CONTROLLERS", 12f, blue, true))
-        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
-            .filter { it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK) }
+        val devices = mutableListOf<InputDevice>()
+        for (deviceId in InputDevice.getDeviceIds()) {
+            val device: InputDevice? = InputDevice.getDevice(deviceId)
+            if (device != null &&
+                (device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                 device.supportsSource(InputDevice.SOURCE_JOYSTICK))) {
+                devices.add(device)
+            }
+        }
         val deviceText = if (devices.isEmpty()) "No gamepad detected.\nPair Bluetooth or connect USB OTG."
             else devices.joinToString("\n") { "●  " + it.name }
         right.addView(txt(deviceText, 12f, white, true).apply {
