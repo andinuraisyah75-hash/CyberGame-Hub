@@ -29,9 +29,18 @@ jobs:
           gradle-version: 8.11.1
 
       - name: Install Android SDK 36
+        shell: bash
         run: |
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
-          sdkmanager --sdk_root="$ANDROID_HOME" \
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager tidak ditemukan"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0"
@@ -45,3 +54,4 @@ jobs:
           name: Cybergame-Hub-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          
