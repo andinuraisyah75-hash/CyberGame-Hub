@@ -264,7 +264,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.rgb(125, 148, 180))
             setTextColor(white)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = shape(Color.rgb(20, 34, 57), 12, Color.rgb(47, 83, 128))
         }
