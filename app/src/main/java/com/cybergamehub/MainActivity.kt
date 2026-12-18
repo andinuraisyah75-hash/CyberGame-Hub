@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -18,18 +19,26 @@ import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("hub", MODE_PRIVATE) }
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-    private lateinit var status: TextView
-    private var page = "HOME"
-    private val bg = Color.rgb(5, 9, 20)
-    private val panel = Color.rgb(17, 25, 43)
-    private val blue = Color.rgb(0, 155, 255)
-    private val muted = Color.rgb(155, 171, 195)
+    private val bg = Color.rgb(5, 9, 22)
+    private val panel = Color.rgb(17, 27, 48)
+    private val blue = Color.rgb(0, 145, 255)
+    private val muted = Color.rgb(157, 174, 201)
     private val white = Color.WHITE
+    private var page = "HOME"
+    private var selectedIndex = 0
+    private var packages: List<String> = emptyList()
+    private lateinit var root: LinearLayout
+    private lateinit var body: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var heroTitle: TextView
+    private lateinit var heroSubtitle: TextView
+    private lateinit var heroIcon: ImageView
+    private lateinit var carousel: LinearLayout
+    private lateinit var liveInput: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildShell()
@@ -37,144 +46,190 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-    private fun rounded(color: Int, radius: Int = 18, stroke: Int = 0): GradientDrawable =
+    private fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+    private fun shape(color: Int, radius: Int = 16, stroke: Int = 0) =
         GradientDrawable().apply {
             setColor(color); cornerRadius = dp(radius).toFloat()
-            if (stroke != 0) setStroke(dp(1), stroke)
+            if (stroke != 0) setStroke(dp(2), stroke)
         }
-    private fun gradient(a: Int, b: Int, radius: Int = 22) =
+    private fun gradient(a: Int, b: Int) =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(a, b)).apply {
-            cornerRadius = dp(radius).toFloat()
+            cornerRadius = dp(22).toFloat()
         }
-    private fun label(text: String, size: Float, color: Int = white, bold: Boolean = false): TextView =
+    private fun txt(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color)
+            text = value; textSize = size; setTextColor(color)
             if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
         }
 
     private fun buildShell() {
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(22), dp(18), dp(22), dp(10))
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(label("CYBERGAME", 19f, white, true))
-        brand.addView(label("H U B   •   GAMING SPACE", 9f, blue, true))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(navChip("HOME") { showHome() })
-        header.addView(View(this), LinearLayout.LayoutParams(dp(8), 1))
-        header.addView(navChip("GAMEPAD") { showGamepad() })
-        root.addView(header)
-        status = label("●  SYSTEM ONLINE     ANDROID GAMING HUB", 10f, muted, true).apply {
-            setPadding(dp(22), dp(7), dp(22), dp(12))
+        brand.addView(txt("CYBERGAME HUB", 18f, white, true))
+        brand.addView(txt("YOUR PERSONAL GAMING SPACE", 8f, blue, true))
+        header.addView(brand, lp(0, -2, 1f))
+        header.addView(nav("DISCOVER") { showHome() })
+        header.addView(View(this), lp(dp(8), 1))
+        header.addView(nav("CONTROLLER") { showGamepad() })
+        header.addView(View(this), lp(dp(8), 1))
+        header.addView(nav("＋ ADD GAME") { showAppPicker() })
+        root.addView(header, lp(-1, dp(54)))
+        status = txt("●  SYSTEM READY", 9f, muted, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, 0, dp(4))
         }
-        root.addView(status)
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(26))
-        }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val footer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(9, 15, 28))
-        }
-        footer.addView(label("◉  YOUR CONSOLE. YOUR GAMES. YOUR SPACE.", 9f, muted, true))
-        root.addView(footer)
+        root.addView(status, lp(-1, dp(24)))
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(body, lp(-1, 0, 1f))
         setContentView(root)
     }
 
-    private fun navChip(text: String, action: () -> Unit): TextView =
-        label(text, 10f, white, true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = rounded(Color.rgb(25, 42, 68), 12, Color.rgb(40, 75, 115))
-            isFocusable = true; isClickable = true; setOnClickListener { action() }
-        }
-
-    private fun section(text: String, subtitle: String? = null) {
-        content.addView(label(text, 17f, white, true).apply { setPadding(dp(3), dp(19), dp(3), dp(5)) })
-        if (subtitle != null) content.addView(label(subtitle, 11f, muted).apply {
-            setPadding(dp(3), 0, dp(3), dp(10))
-        })
-    }
-
-    private fun actionTile(icon: String, title: String, detail: String, action: () -> Unit) {
-        val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = rounded(panel, 17, Color.rgb(35, 54, 82))
-            isFocusable = true; isClickable = true; setOnClickListener { action() }
-        }
-        tile.addView(label(icon, 24f, blue, true))
-        tile.addView(label(title, 13f, white, true).apply { setPadding(0, dp(8), 0, dp(3)) })
-        tile.addView(label(detail, 10f, muted))
-        content.addView(tile, LinearLayout.LayoutParams(-1, dp(105)).apply { bottomMargin = dp(10) })
+    private fun nav(value: String, action: () -> Unit) = txt(value, 9f, white, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(13), dp(10), dp(13), dp(10))
+        background = shape(Color.rgb(22, 39, 65), 12, Color.rgb(43, 75, 116))
+        isFocusable = true; isClickable = true; setOnClickListener { action() }
     }
 
     private fun showHome() {
-        page = "HOME"; content.removeAllViews()
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(21), dp(23), dp(21), dp(22))
-            background = gradient(Color.rgb(12, 72, 133), Color.rgb(34, 25, 91))
-        }
-        hero.addView(label("WELCOME TO YOUR", 10f, Color.rgb(190, 225, 255), true))
-        hero.addView(label("GAMING UNIVERSE", 25f, white, true).apply { setPadding(0, dp(4), 0, dp(5)) })
-        hero.addView(label("All your Android games, together in one place.", 11f, Color.rgb(220, 232, 250)))
-        hero.addView(label("＋   ADD YOUR FIRST GAME", 11f, white, true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(15), dp(12), dp(15), dp(12))
-            background = rounded(Color.rgb(0, 135, 235), 12)
-            isFocusable = true; isClickable = true; setOnClickListener { showAppPicker() }
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
-        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        page = "HOME"; body.removeAllViews()
+        packages = (prefs.getStringSet("apps", emptySet()) ?: emptySet()).toList().sorted()
+        if (selectedIndex >= packages.size) selectedIndex = (packages.size - 1).coerceAtLeast(0)
 
-        section("MY GAME LIBRARY", "Your installed games and apps appear here.")
-        val selected = prefs.getStringSet("apps", emptySet())?.toList()?.sorted() ?: emptyList()
-        if (selected.isEmpty()) {
-            val empty = LinearLayout(this).apply {
+        val main = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        val feature = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(15), dp(22), dp(15))
+            background = gradient(Color.rgb(10, 72, 137), Color.rgb(35, 29, 91))
+        }
+        val copy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        copy.addView(txt("WELCOME BACK, PLAYER", 9f, Color.rgb(183, 220, 255), true))
+        heroTitle = txt("READY TO PLAY?", 25f, white, true).apply { setPadding(0, dp(7), 0, dp(5)) }
+        copy.addView(heroTitle)
+        heroSubtitle = txt("Your games. One place. Let's play.", 11f, Color.rgb(222, 235, 255))
+        copy.addView(heroSubtitle)
+        copy.addView(txt("▶   PLAY NOW", 10f, white, true).apply {
+            gravity = Gravity.CENTER; setPadding(dp(17), dp(11), dp(17), dp(11))
+            background = shape(blue, 12); isFocusable = true; isClickable = true
+            setOnClickListener { launchSelected() }
+        }, lp(-2, -2).apply { topMargin = dp(16) })
+        feature.addView(copy, lp(0, -1, 1f))
+        heroIcon = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageResource(android.R.drawable.ic_media_play)
+            setColorFilter(white)
+        }
+        feature.addView(heroIcon, lp(dp(112), dp(112)))
+        main.addView(feature, lp(0, -1, 1.65f))
+
+        val side = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(13), dp(8), dp(13))
+        }
+        side.addView(txt("YOUR GAMING SPACE", 10f, blue, true))
+        side.addView(txt("GAMES LIBRARY", 17f, white, true).apply { setPadding(0, dp(6), 0, dp(4)) })
+        side.addView(txt(packages.size.toString() + " INSTALLED APP(S)", 10f, muted, true))
+        side.addView(txt("Select a game below with your controller or touch.", 10f, muted).apply {
+            setPadding(0, dp(9), 0, 0)
+        })
+        side.addView(nav("⌘  CONTROLLER SETUP") { showGamepad() }, lp(-2, -2).apply { topMargin = dp(13) })
+        main.addView(side, lp(0, -1, 1f))
+        body.addView(main, lp(-1, 0, 1f))
+
+        val libraryHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(5))
+        }
+        libraryHeader.addView(txt("YOUR GAMES", 11f, white, true), lp(0, -2, 1f))
+        libraryHeader.addView(txt("←  →  SELECT     •     A / ENTER  PLAY", 8f, muted, true))
+        body.addView(libraryHeader, lp(-1, dp(28)))
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; clipToPadding = false
+        }
+        carousel = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        scroll.addView(carousel)
+        body.addView(scroll, lp(-1, dp(116)))
+        buildCarousel()
+        updateHero()
+        status.text = "●  " + packages.size + " GAMES IN LIBRARY  •  BLUETOOTH / USB GAMEPAD READY"
+    }
+
+    private fun buildCarousel() {
+        carousel.removeAllViews()
+        packages.forEachIndexed { index, pkg ->
+            val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                setPadding(dp(18), dp(22), dp(18), dp(22))
-                background = rounded(Color.rgb(12, 19, 33), 17, Color.rgb(35, 54, 82))
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = shape(
+                    if (index == selectedIndex) Color.rgb(20, 55, 91) else panel,
+                    14, if (index == selectedIndex) blue else Color.rgb(35, 50, 75)
+                )
+                isFocusable = true; isClickable = true
+                setOnClickListener { selectedIndex = index; refreshSelection() }
             }
-            empty.addView(label("🎮", 34f))
-            empty.addView(label("YOUR LIBRARY IS EMPTY", 13f, white, true).apply { setPadding(0, dp(10), 0, dp(5)) })
-            empty.addView(label("Tap the blue button above to add games.", 10f, muted))
-            content.addView(empty, LinearLayout.LayoutParams(-1, -2))
-        } else {
-            selected.forEach { pkg ->
-                try {
-                    val info = packageManager.getApplicationInfo(pkg, 0)
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(13), dp(11), dp(13), dp(11)); background = rounded(panel, 15)
-                        isFocusable = true; isClickable = true
-                        setOnClickListener {
-                            packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
-                                ?: toast("Aplikasi tidak dapat dibuka.")
-                        }
-                    }
-                    val icon = ImageView(this).apply {
-                        setImageDrawable(packageManager.getApplicationIcon(info)); scaleType = ImageView.ScaleType.FIT_CENTER
-                    }
-                    row.addView(icon, LinearLayout.LayoutParams(dp(48), dp(48)))
-                    val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-                    names.addView(label(packageManager.getApplicationLabel(info).toString(), 14f, white, true))
-                    names.addView(label("TAP TO PLAY", 9f, blue, true).apply { setPadding(0, dp(3), 0, 0) })
-                    row.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(label("▶", 17f, blue, true))
-                    content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
-                } catch (_: Exception) { }
+            val icon = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                try { setImageDrawable(packageManager.getApplicationIcon(pkg)) }
+                catch (_: Exception) { setImageResource(android.R.drawable.sym_def_app_icon) }
             }
+            card.addView(icon, lp(dp(49), dp(49)))
+            val name = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) { pkg.substringAfterLast(".") }
+            card.addView(txt(name, 9f, white, true).apply {
+                gravity = Gravity.CENTER; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, lp(dp(112), dp(23)))
+            carousel.addView(card, lp(dp(132), dp(106)).apply { rightMargin = dp(9) })
         }
+        val add = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = shape(Color.rgb(13, 25, 44), 14, Color.rgb(0, 112, 205))
+            isFocusable = true; isClickable = true; setOnClickListener { showAppPicker() }
+        }
+        add.addView(txt("＋", 30f, blue, true))
+        add.addView(txt("ADD GAME", 9f, white, true))
+        carousel.addView(add, lp(dp(132), dp(106)))
+    }
 
-        section("QUICK ACCESS", "Manage your gaming setup.")
-        actionTile("＋", "ADD GAMES & APPS", "Choose from apps installed on this phone.") { showAppPicker() }
-        actionTile("⌘", "CONTROLLER CENTER", "Bluetooth and USB OTG gamepad diagnostics.") { showGamepad() }
-        actionTile("⌂", "SET AS DEFAULT LAUNCHER", "Use Cybergame Hub as your Android Home app.") {
-            try { startActivity(Intent("android.settings.HOME_SETTINGS")) }
-            catch (_: Exception) { toast("Buka Pengaturan > Aplikasi default > Aplikasi Home.") }
+    private fun refreshSelection() {
+        buildCarousel(); updateHero()
+        if (selectedIndex in 0 until carousel.childCount) carousel.getChildAt(selectedIndex).requestFocus()
+    }
+
+    private fun updateHero() {
+        if (packages.isEmpty()) {
+            heroTitle.text = "READY TO PLAY?"
+            heroSubtitle.text = "Add your Android games to build your library."
+            heroIcon.setImageResource(android.R.drawable.ic_media_play)
+            heroIcon.setColorFilter(white)
+        } else {
+            val pkg = packages[selectedIndex]
+            try {
+                val info = packageManager.getApplicationInfo(pkg, 0)
+                heroTitle.text = packageManager.getApplicationLabel(info).toString()
+                heroSubtitle.text = "Selected game  •  Press PLAY NOW or A to launch"
+                heroIcon.clearColorFilter()
+                heroIcon.setImageDrawable(packageManager.getApplicationIcon(info))
+            } catch (_: Exception) { heroTitle.text = "YOUR SELECTED GAME"; heroSubtitle.text = pkg }
         }
-        status.text = "●  HOME     •     ${selected.size} APP(S) IN LIBRARY"
+    }
+
+    private fun launchSelected() {
+        if (packages.isEmpty()) { showAppPicker(); return }
+        val intent = packageManager.getLaunchIntentForPackage(packages[selectedIndex])
+        if (intent != null) startActivity(intent) else toast("Game tidak bisa dibuka.")
     }
 
     private fun showAppPicker() {
@@ -184,37 +239,66 @@ class MainActivity : Activity() {
         ).sortedBy { it.loadLabel(pm).toString().lowercase() }
         val names = apps.map { it.loadLabel(pm).toString() }.toTypedArray()
         val pkgs = apps.map { it.activityInfo.packageName }
-        AlertDialog.Builder(this).setTitle("ADD TO GAME LIBRARY").setItems(names) { _, which ->
+        AlertDialog.Builder(this).setTitle("ADD GAME TO LIBRARY").setItems(names) { _, which ->
             val set = (prefs.getStringSet("apps", emptySet()) ?: emptySet()).toMutableSet()
             set.add(pkgs[which]); prefs.edit().putStringSet("apps", set).apply(); showHome()
         }.setNegativeButton("CANCEL", null).show()
     }
 
     private fun showGamepad() {
-        page = "GAMEPAD"; content.removeAllViews()
-        section("CONTROLLER CENTER", "Connect a Bluetooth controller or USB OTG gamepad.")
-        actionTile("◉", "CONNECTION STATUS", "Android input device detection") {}
-        val deviceNames = InputDevice.getDeviceIds().map { deviceId -> InputDevice.getDevice(deviceId) }
-            .filterNotNull()
-            .filter { device -> device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK) }
-            .joinToString("\n") { "• ${it.name}  |  ID ${it.id}" }
-        actionTile("⌘", "CONNECTED DEVICES", if (deviceNames.isBlank()) "No controller detected yet." else deviceNames) {}
-        actionTile("✥", "BUTTON TEST", "A / B / X / Y • L1 / R1 • D-pad • Start / Select") {}
-        actionTile("◎", "LIVE INPUT", "Press a button or move an analog stick.") {}
-        val live = label("Waiting for controller input…", 14f, blue, true).apply {
-            tag = "live"; gravity = Gravity.CENTER; setPadding(dp(12), dp(20), dp(12), dp(20))
-            background = rounded(Color.rgb(10, 23, 42), 16, Color.rgb(0, 110, 190))
+        page = "GAMEPAD"; body.removeAllViews()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(25), dp(15), dp(15), dp(15))
+            background = gradient(Color.rgb(9, 65, 119), Color.rgb(25, 27, 70))
         }
-        content.addView(live, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        actionTile("〰", "ANALOG STICKS", "Left / right stick and trigger values will appear above.") {}
-        actionTile("↩", "BACK TO HOME", "Return to your game library.") { showHome() }
-        status.text = "●  CONTROLLER TEST     •     BLUETOOTH / USB"
+        left.addView(txt("CYBERGAME HUB", 10f, Color.rgb(185, 220, 255), true))
+        left.addView(txt("CONTROLLER\nCENTER", 27f, white, true).apply { setPadding(0, dp(8), 0, dp(8)) })
+        left.addView(txt("Bluetooth & USB OTG support", 11f, muted))
+        left.addView(nav("←  BACK TO LIBRARY") { showHome() }, lp(-2, -2).apply { topMargin = dp(17) })
+        row.addView(left, lp(0, -1, 1f))
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(8), dp(8))
+        }
+        right.addView(txt("CONNECTED CONTROLLERS", 12f, blue, true))
+        val devices = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+            .filter { it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK) }
+        val deviceText = if (devices.isEmpty()) "No gamepad detected.\nPair Bluetooth or connect USB OTG."
+            else devices.joinToString("\n") { "●  " + it.name }
+        right.addView(txt(deviceText, 12f, white, true).apply {
+            setPadding(dp(14), dp(13), dp(14), dp(13)); background = shape(panel, 14, Color.rgb(42, 63, 92))
+        }, lp(-1, -2).apply { topMargin = dp(8) })
+        right.addView(txt("LIVE BUTTON TEST", 11f, blue, true).apply { setPadding(0, dp(14), 0, dp(7)) })
+        liveInput = txt("Press any controller button…", 13f, white, true).apply {
+            gravity = Gravity.CENTER; background = shape(Color.rgb(9, 24, 43), 14, blue)
+        }
+        right.addView(liveInput, lp(-1, 0, 1f))
+        row.addView(right, lp(0, -1, 1.2f))
+        body.addView(row, lp(-1, -1))
+        status.text = "●  CONTROLLER DIAGNOSTICS  •  " + devices.size + " DEVICE(S) DETECTED"
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && page == "HOME") {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (packages.isNotEmpty()) { selectedIndex = (selectedIndex - 1).coerceAtLeast(0); refreshSelection() }
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (packages.isNotEmpty()) { selectedIndex = (selectedIndex + 1).coerceAtMost(packages.lastIndex); refreshSelection() }
+                    return true
+                }
+                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    launchSelected(); return true
+                }
+                KeyEvent.KEYCODE_BUTTON_Y -> { showAppPicker(); return true }
+            }
+        }
         if (page == "GAMEPAD" && event.source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD) {
-            val key = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
-            updateLive("${if (event.action == KeyEvent.ACTION_DOWN) "PRESSED" else "RELEASED"}  •  $key")
+            liveInput.text = (if (event.action == KeyEvent.ACTION_DOWN) "PRESSED  •  " else "RELEASED  •  ") +
+                KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -223,15 +307,13 @@ class MainActivity : Activity() {
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (page == "GAMEPAD" && event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK &&
             event.action == MotionEvent.ACTION_MOVE) {
-            updateLive("LX ${axis(event, MotionEvent.AXIS_X)}   LY ${axis(event, MotionEvent.AXIS_Y)}\n" +
-                "RX ${axis(event, MotionEvent.AXIS_Z)}   RY ${axis(event, MotionEvent.AXIS_RZ)}\n" +
-                "L2 ${axis(event, MotionEvent.AXIS_LTRIGGER)}   R2 ${axis(event, MotionEvent.AXIS_RTRIGGER)}")
+            liveInput.text = "LEFT  " + axis(event, MotionEvent.AXIS_X) + " / " + axis(event, MotionEvent.AXIS_Y) +
+                "\nRIGHT  " + axis(event, MotionEvent.AXIS_Z) + " / " + axis(event, MotionEvent.AXIS_RZ)
             return true
         }
         return super.onGenericMotionEvent(event)
     }
 
-    private fun axis(e: MotionEvent, a: Int) = "%.2f".format(e.getAxisValue(a))
-    private fun updateLive(value: String) { content.findViewWithTag<TextView>("live")?.text = value }
-    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_SHORT).show()
+    private fun axis(event: MotionEvent, axis: Int) = "%.2f".format(event.getAxisValue(axis))
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }
