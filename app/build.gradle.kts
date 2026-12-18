@@ -7,6 +7,15 @@ android {
     namespace = "com.cybergamehub"
     compileSdk = 36
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
     defaultConfig {
         applicationId = "com.cybergamehub"
         minSdk = 26
@@ -14,14 +23,4 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
-
-    // Keep Java and Kotlin bytecode targets aligned.
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-}
-
-kotlinOptions {
-    jvmTarget = "17"
 }
