@@ -6,6 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Shader
+import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -65,7 +71,7 @@ class MainActivity : Activity() {
     private fun buildShell() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            background = GamingWallpaperDrawable()
             setPadding(dp(18), dp(8), dp(18), dp(8))
         }
         val header = LinearLayout(this).apply {
@@ -171,10 +177,16 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(10), dp(7), dp(10), dp(7))
-                background = shape(
-                    if (index == selectedIndex) Color.rgb(20, 55, 91) else panel,
-                    14, if (index == selectedIndex) blue else Color.rgb(35, 50, 75)
-                )
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    if (index == selectedIndex)
+                        intArrayOf(Color.rgb(12, 100, 184), Color.rgb(26, 42, 91))
+                    else intArrayOf(Color.rgb(20, 32, 54), Color.rgb(10, 18, 34))
+                ).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(if (index == selectedIndex) 2 else 1),
+                        if (index == selectedIndex) blue else Color.rgb(48, 67, 96))
+                }
                 isFocusable = true; isClickable = true
                 setOnClickListener { selectedIndex = index; refreshSelection() }
             }
@@ -236,13 +248,104 @@ class MainActivity : Activity() {
         val pm = packageManager
         val apps = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
-        ).sortedBy { it.loadLabel(pm).toString().lowercase() }
-        val names = apps.map { it.loadLabel(pm).toString() }.toTypedArray()
-        val pkgs = apps.map { it.activityInfo.packageName }
-        AlertDialog.Builder(this).setTitle("ADD GAME TO LIBRARY").setItems(names) { _, which ->
-            val set = (prefs.getStringSet("apps", emptySet()) ?: emptySet()).toMutableSet()
-            set.add(pkgs[which]); prefs.edit().putStringSet("apps", set).apply(); showHome()
-        }.setNegativeButton("CANCEL", null).show()
+        ).filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+            setBackgroundColor(Color.rgb(8, 15, 30))
+        }
+        dialogContent.addView(txt("Pilih aplikasi yang ingin dimasukkan ke library.", 11f, muted)
+            .apply { setPadding(0, 0, 0, dp(12)) })
+        val search = EditText(this).apply {
+            hint = "⌕  Search apps..."
+            setHintTextColor(Color.rgb(125, 148, 180))
+            setTextColor(white)
+            textSize = 14f
+            singleLine = true
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = shape(Color.rgb(20, 34, 57), 12, Color.rgb(47, 83, 128))
+        }
+        dialogContent.addView(search, lp(-1, dp(48)))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setPadding(0, dp(10), 0, 0)
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        dialogContent.addView(scroll, lp(-1, 0, 1f))
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ADD GAME")
+            .setView(dialogContent)
+            .setNegativeButton("CLOSE", null)
+            .create()
+
+        fun render(query: String) {
+            list.removeAllViews()
+            val saved = prefs.getStringSet("apps", emptySet()) ?: emptySet()
+            val filtered = apps.filter {
+                it.loadLabel(pm).toString().contains(query, ignoreCase = true)
+            }
+            if (filtered.isEmpty()) {
+                list.addView(txt("No apps found.", 13f, muted).apply {
+                    gravity = Gravity.CENTER; setPadding(0, dp(28), 0, dp(28))
+                })
+            }
+            filtered.forEach { resolve ->
+                val pkg = resolve.activityInfo.packageName
+                val label = resolve.loadLabel(pm).toString()
+                val added = saved.contains(pkg)
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    background = shape(Color.rgb(16, 29, 49), 12,
+                        if (added) Color.rgb(37, 68, 91) else Color.rgb(35, 52, 76))
+                }
+                val icon = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    try { setImageDrawable(resolve.loadIcon(pm)) }
+                    catch (_: Exception) { setImageResource(android.R.drawable.sym_def_app_icon) }
+                }
+                item.addView(icon, lp(dp(42), dp(42)))
+                val names = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, dp(8), 0)
+                }
+                names.addView(txt(label, 13f, white, true).apply { maxLines = 1 })
+                names.addView(txt(if (added) "Already in your library" else "Android application", 9f, muted))
+                item.addView(names, lp(0, -2, 1f))
+                item.addView(txt(if (added) "ADDED ✓" else "＋ ADD", 10f,
+                    if (added) Color.rgb(112, 202, 165) else Color.rgb(125, 195, 255), true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(9), dp(10), dp(9))
+                    background = shape(if (added) Color.rgb(24, 57, 57) else Color.rgb(18, 66, 111), 10)
+                })
+                item.isClickable = !added
+                if (!added) item.setOnClickListener {
+                    val updated = (prefs.getStringSet("apps", emptySet()) ?: emptySet()).toMutableSet()
+                    updated.add(pkg)
+                    prefs.edit().putStringSet("apps", updated).apply()
+                    dialog.dismiss()
+                    showHome()
+                    toast("$label ditambahkan ke library")
+                }
+                list.addView(item, lp(-1, dp(62)).apply { bottomMargin = dp(7) })
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                render(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        render("")
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.72f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt())
     }
 
     private fun showGamepad() {
@@ -323,4 +426,43 @@ class MainActivity : Activity() {
 
     private fun axis(event: MotionEvent, axis: Int) = "%.2f".format(event.getAxisValue(axis))
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+}
+
+
+private class GamingWallpaperDrawable : android.graphics.drawable.Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val w = b.width().toFloat()
+        val h = b.height().toFloat()
+        paint.shader = LinearGradient(0f, 0f, w, h,
+            intArrayOf(Color.rgb(3, 8, 22), Color.rgb(8, 20, 43), Color.rgb(5, 9, 25)),
+            null, Shader.TileMode.CLAMP)
+        canvas.drawRect(b, paint)
+        paint.shader = RadialGradient(w * 0.78f, h * 0.22f, w * 0.68f,
+            intArrayOf(Color.argb(105, 0, 104, 220), Color.argb(24, 0, 65, 150), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(b, paint)
+        paint.shader = RadialGradient(w * 0.12f, h * 0.88f, w * 0.55f,
+            intArrayOf(Color.argb(65, 31, 70, 170), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP)
+        canvas.drawRect(b, paint)
+        paint.shader = null
+        paint.color = Color.argb(20, 104, 175, 255)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f
+        val step = (w / 12f).coerceAtLeast(35f)
+        var x = -h
+        while (x < w) {
+            canvas.drawLine(x, h, x + h * 0.42f, 0f, paint)
+            x += step
+        }
+        paint.style = Paint.Style.FILL
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+        paint.colorFilter = colorFilter; invalidateSelf()
+    }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
